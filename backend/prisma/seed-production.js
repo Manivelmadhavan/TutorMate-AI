@@ -32,7 +32,7 @@ async function main() {
       }
       await tx.chatGroup.upsert({ where: { standardId: standard.id }, update: {}, create: { standardId: standard.id, name: `Standard ${grade} Class Group` } });
     }
-  });
+  }, { maxWait: 15000, timeout: 120000 });
   console.log(`Production teacher seeded for ${email}; a password change is required at first login.`);
 }
 
