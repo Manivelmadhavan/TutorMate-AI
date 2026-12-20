@@ -8,6 +8,7 @@ const { sessionsForStudentWhere } = require('../utils/scope');
 const { buildStudentReport } = require('../utils/studentReport');
 const { todayUtc, dateOnly, monthRange, attendancePct } = require('../utils/logic');
 const upload = require('../middleware/upload');
+const { uploadBuffer } = require('../services/storage');
 const { homeworkPoints, setEvent } = require('../utils/points');
 const { readPagination, paginate } = require('../utils/paginate');
 
@@ -148,6 +149,7 @@ router.post(
       await setEvent(tx, { studentId: req.student.id, standardId: req.student.standardId, source: 'HOMEWORK', sourceId: saved.id, points: homeworkPoints({ late: status === 'LATE' }) });
       return saved;
     });
+    if (existing?.fileUrl && existing.fileUrl !== fields.fileUrl) require('../services/storage').deleteRemote(existing.fileUrl).catch((error) => console.error('Could not remove replaced submission file:', error.message));
     res.status(201).json({ data });
   })
 );
@@ -213,16 +215,21 @@ router.put(
       throw new ApiError(400, 'Choose a photo or one of the available avatars');
     }
     if (req.file && !req.file.mimetype.startsWith('image/')) {
-      const fs = require('fs');
-      fs.unlink(req.file.path, () => {});
+      if (req.file.path) require('fs').unlink(req.file.path, () => {});
       throw new ApiError(400, 'Profile photo must be an image');
     }
-    const profileImageUrl = req.file ? `/uploads/${req.file.filename}` : avatar;
+    const oldImage = (await prisma.student.findUnique({ where: { id: req.student.id }, select: { profileImageUrl: true } }))?.profileImageUrl;
+    const stored = req.file?.buffer ? await uploadBuffer(req.file.buffer, { resourceType: 'image' }) : null;
+    const profileImageUrl = stored?.secure_url || (req.file ? `/uploads/${req.file.filename}` : avatar);
     const updated = await prisma.student.update({
       where: { id: req.student.id },
       data: { profileImageUrl },
       select: { profileImageUrl: true },
     });
+    if (oldImage !== profileImageUrl && oldImage?.includes('res.cloudinary.com')) {
+      const publicId = oldImage.split('/').slice(-2).join('/').replace(/\.[^.]+$/, '');
+      require('../services/storage').deleteRemote(publicId, 'image').catch((error) => console.error('Could not remove replaced profile image from Cloudinary:', error.message));
+    }
     res.json({ data: updated });
   })
 );

@@ -201,12 +201,22 @@ router.delete(
       await prisma.student.update({ where: { id: s.id }, data: { status: 'INACTIVE' } });
       return res.json({ message: 'Student deactivated' });
     }
+    const [submissions, chatFiles] = await Promise.all([
+      prisma.homeworkSubmission.findMany({ where: { studentId: s.id }, select: { fileUrl: true } }),
+      prisma.chatMessage.findMany({ where: { senderUserId: s.userId, fileUrl: { not: null } }, select: { type: true, fileUrl: true } }),
+    ]);
     // Cascades remove attendance, submissions and marks for this student.
     await prisma.$transaction([
       prisma.student.delete({ where: { id: s.id } }),
       prisma.user.delete({ where: { id: s.userId } }),
       prisma.auditLog.create({ data: { userId: req.user.id, action: 'DELETE', entity: 'Student', entityId: s.id, detail: { name: s.fullName } } }),
     ]);
+    const { deleteRemote } = require('../services/storage');
+    await Promise.all([
+      ...(s.profileImageUrl?.startsWith('https://') ? [deleteRemote(s.profileImageUrl, 'image')] : []),
+      ...submissions.map((x) => x.fileUrl).filter(Boolean).map((url) => deleteRemote(url)),
+      ...chatFiles.map((f) => deleteRemote(f.fileUrl, f.type === 'IMAGE' ? 'image' : 'raw', true)),
+    ].map((promise) => promise.catch((error) => console.error('Could not remove deleted student asset:', error.message))));
     res.json({ message: 'Student deleted' });
   })
 );

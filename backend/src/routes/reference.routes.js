@@ -5,16 +5,18 @@ const ApiError = require('../utils/ApiError');
 const { asyncHandler, validate } = require('../middleware/common');
 const { authenticate, authorize } = require('../middleware/auth');
 const upload = require('../middleware/upload');
+const { uploadBuffer } = require('../services/storage');
 const { readPagination, paginate } = require('../utils/paginate');
 
 const router = express.Router();
 router.use(authenticate);
 
 // Any logged-in user may upload (teacher attachments, student homework files).
-router.post('/uploads', upload.single('file'), (req, res) => {
+router.post('/uploads', upload.single('file'), asyncHandler(async (req, res) => {
   if (!req.file) throw new ApiError(400, 'No file received');
-  res.status(201).json({ url: `/uploads/${req.file.filename}`, name: req.file.originalname });
-});
+  const stored = req.file.buffer ? await uploadBuffer(req.file.buffer) : null;
+  res.status(201).json({ url: stored?.secure_url || `/uploads/${req.file.filename}`, name: req.file.originalname });
+}));
 
 router.get(
   '/standards',

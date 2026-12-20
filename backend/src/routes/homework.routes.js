@@ -118,6 +118,7 @@ router.put(
     const d = req.body;
     await checkSubject(d.subjectId, d.standardId);
     const ids = await resolveTargets(d.standardId, d.studentIds);
+    const prior = await prisma.homework.findUnique({ where: { id: req.params.id }, select: { attachmentUrl: true } });
     const hw = await prisma.$transaction(async (tx) => {
       const updated = await tx.homework.update({
         where: { id: req.params.id },
@@ -133,6 +134,7 @@ router.put(
       await tx.homeworkTarget.createMany({ data: [...keep].map((studentId) => ({ homeworkId: updated.id, studentId })), skipDuplicates: true });
       return updated;
     });
+    if (prior?.attachmentUrl && prior.attachmentUrl !== hw.attachmentUrl) require('../services/storage').deleteRemote(prior.attachmentUrl).catch((error) => console.error('Could not remove replaced homework attachment:', error.message));
     res.json({ data: hw });
   })
 );
@@ -140,11 +142,16 @@ router.put(
 router.delete(
   '/:id',
   asyncHandler(async (req, res) => {
+    const homework = await prisma.homework.findUnique({ where: { id: req.params.id }, select: { attachmentUrl: true, submissions: { select: { fileUrl: true } } } });
     await prisma.$transaction(async (tx) => {
       const subs = await tx.homeworkSubmission.findMany({ where: { homeworkId: req.params.id }, select: { id: true } });
       await tx.pointEvent.deleteMany({ where: { source: 'HOMEWORK', sourceId: { in: subs.map((s) => s.id) } } });
       await tx.homework.delete({ where: { id: req.params.id } });
     });
+    if (homework) {
+      const { deleteRemote } = require('../services/storage');
+      await Promise.all([homework.attachmentUrl, ...homework.submissions.map((s) => s.fileUrl)].filter(Boolean).map((url) => deleteRemote(url).catch((error) => console.error('Could not remove deleted homework attachment:', error.message))));
+    }
     res.json({ message: 'Homework deleted' });
   })
 );

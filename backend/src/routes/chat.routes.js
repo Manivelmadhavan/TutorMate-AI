@@ -8,6 +8,7 @@ const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
 const { asyncHandler } = require('../middleware/common');
 const { authenticate } = require('../middleware/auth');
+const { uploadBuffer, signedPrivateUrl, deleteRemote } = require('../services/storage');
 
 const router = express.Router();
 router.use(authenticate);
@@ -108,10 +109,15 @@ router.post('/groups/:id/messages', upload.single('file'), asyncHandler(async (r
     const ext = path.extname(req.file.originalname).toLowerCase(); const spec = FILES[ext];
     if (!spec || req.file.mimetype !== spec[0]) throw new ApiError(400, 'File extension and type are not allowed');
     if (spec[1] === 'IMAGE' && req.file.size > 5 * 1024 * 1024) throw new ApiError(400, 'Photos must be 5 MB or smaller');
-    await fs.mkdir(fileDir, { recursive: true });
-    const diskName = `${crypto.randomUUID()}${ext}`;
-    await fs.writeFile(path.join(fileDir, diskName), req.file.buffer, { flag: 'wx' });
-    const message = await prisma.chatMessage.create({ data: { groupId: group.id, senderUserId: req.user.id, type: spec[1], body: body || null, fileUrl: diskName, fileName: safeName(req.file.originalname), fileMime: spec[0], fileSize: req.file.size, replyToId }, include: includeMessage });
+    let storedName;
+    if (process.env.NODE_ENV === 'production' || process.env.UPLOAD_STORAGE === 'cloudinary') {
+      storedName = (await uploadBuffer(req.file.buffer, { resourceType: spec[1] === 'IMAGE' ? 'image' : 'raw', privateFile: true })).storageId;
+    } else {
+      await fs.mkdir(fileDir, { recursive: true });
+      storedName = `${crypto.randomUUID()}${ext}`;
+      await fs.writeFile(path.join(fileDir, storedName), req.file.buffer, { flag: 'wx' });
+    }
+    const message = await prisma.chatMessage.create({ data: { groupId: group.id, senderUserId: req.user.id, type: spec[1], body: body || null, fileUrl: storedName, fileName: safeName(req.file.originalname), fileMime: spec[0], fileSize: req.file.size, replyToId }, include: includeMessage });
     const shaped = shapeMessage(message, req.user.id); io(req, 'message:new', { groupId: group.id, message: shaped }); return res.status(201).json({ data: shaped });
   }
   const parsed = z.object({ body: z.string().trim().min(1).max(2000), replyToId: z.string().uuid().nullable().optional() }).safeParse({ body, replyToId });
@@ -134,7 +140,10 @@ router.delete('/messages/:id', asyncHandler(async (req, res) => {
   const msg = await getMessage(req.user, req.params.id);
   if (scope.data === 'me') { await prisma.chatMessageHidden.upsert({ where: { messageId_userId: { messageId: msg.id, userId: req.user.id } }, create: { messageId: msg.id, userId: req.user.id }, update: {} }); return res.json({ ok: true, hidden: true }); }
   if (req.user.role !== 'TEACHER' && (msg.senderUserId !== req.user.id || Date.now() - msg.createdAt.getTime() > 3600000)) throw new ApiError(403, 'You can delete only your own message within one hour');
-  if (!msg.deletedAt && msg.fileUrl) await fs.rm(path.join(fileDir, path.basename(msg.fileUrl)), { force: true });
+  if (!msg.deletedAt && msg.fileUrl) {
+    if (process.env.NODE_ENV === 'production' || process.env.UPLOAD_STORAGE === 'cloudinary') await deleteRemote(msg.fileUrl, msg.type === 'IMAGE' ? 'image' : 'raw', true);
+    else await fs.rm(path.join(fileDir, path.basename(msg.fileUrl)), { force: true });
+  }
   const message = await prisma.chatMessage.update({ where: { id: msg.id }, data: { body: null, fileUrl: null, fileName: null, fileMime: null, fileSize: null, deletedAt: new Date(), deletedBy: req.user.role === 'TEACHER' ? 'TEACHER' : 'SENDER', pinnedAt: null }, include: includeMessage });
   const shaped = shapeMessage(message, req.user.id); io(req, 'message:deleted', { groupId: msg.groupId, message: shaped }); res.json({ data: shaped });
 }));
@@ -187,6 +196,7 @@ router.get('/files/:messageId', asyncHandler(async (req, res) => {
     prisma.chatMessageHidden.findUnique({ where: { messageId_userId: { messageId: msg.id, userId: req.user.id } } }),
   ]);
   if (hidden || (clear && msg.createdAt <= clear.clearedAt)) throw new ApiError(404, 'File not found');
+  if (process.env.NODE_ENV === 'production' || process.env.UPLOAD_STORAGE === 'cloudinary') return res.redirect(302, signedPrivateUrl(msg.fileUrl, msg.type === 'IMAGE' ? 'image' : 'raw'));
   const filePath = path.join(fileDir, path.basename(msg.fileUrl)); res.type(msg.fileMime || 'application/octet-stream');
   res.attachment(msg.fileName || 'download'); res.sendFile(filePath, (err) => { if (err && !res.headersSent) res.status(404).json({ message: 'File not found' }); });
 }));

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Paperclip, Send, Upload, MessageSquare } from 'lucide-react';
-import api, { errorMessage, uploadFile } from '../../api/client';
+import api, { assetUrl, errorMessage, uploadFile } from '../../api/client';
 import { useApi } from '../../hooks/useApi';
 import { Button, Card, Input, Textarea, StatusBadge, ErrorState, Skeleton, InlineError, useToast } from '../../components/ui';
 import { CheckPop, Celebrate } from '../../components/anim';
@@ -59,7 +59,7 @@ export default function HomeworkDetail() {
           <StatusBadge status={h.state} />
         </div>
         {h.description ? <p className="mt-3 whitespace-pre-wrap text-sm">{h.description}</p> : <p className="mt-3 text-sm text-muted">No extra instructions.</p>}
-        {h.attachmentUrl && <a href={h.attachmentUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-brand-ink hover:underline"><Paperclip className="h-4 w-4" /> Open attachment</a>}
+        {h.attachmentUrl && <a href={assetUrl(h.attachmentUrl)} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-brand-ink hover:underline"><Paperclip className="h-4 w-4" /> Open attachment</a>}
       </Card>
 
       {h.submission?.feedback && (
@@ -75,7 +75,7 @@ export default function HomeworkDetail() {
         {reviewed ? (
           <div className="space-y-2 text-sm">
             {h.submission.text && <p className="whitespace-pre-wrap rounded-xl bg-surface2 p-4">{h.submission.text}</p>}
-            {h.submission.fileUrl && <a href={h.submission.fileUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-2 font-semibold text-brand-ink hover:underline"><Paperclip className="h-4 w-4" /> Your attached file</a>}
+            {h.submission.fileUrl && <a href={assetUrl(h.submission.fileUrl)} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-2 font-semibold text-brand-ink hover:underline"><Paperclip className="h-4 w-4" /> Your attached file</a>}
             <p className="text-muted">This homework has been reviewed, so it can no longer be changed.</p>
           </div>
         ) : (

@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
+import { assetUrl } from '../../api/client';
 
 export function Card({ className, hover, children, ...rest }) {
   return (
@@ -43,7 +44,7 @@ export function Avatar({ name = '', size = 40, className, imageUrl }) {
       style={{ width: size, height: size, fontSize: size * 0.38 }}
       aria-hidden
     >
-      {imageUrl?.startsWith('/uploads/') ? <img src={imageUrl} alt="" className="h-full w-full object-cover" /> : imageUrl?.startsWith('avatar-') ? ({'avatar-1':'🐻','avatar-2':'🦊','avatar-3':'🐼','avatar-4':'🐸','avatar-5':'🦉','avatar-6':'🐱'}[imageUrl]) : letters}
+      {imageUrl && !imageUrl.startsWith('avatar-') ? <img src={assetUrl(imageUrl)} alt="" className="h-full w-full object-cover" /> : imageUrl?.startsWith('avatar-') ? ({'avatar-1':'🐻','avatar-2':'🦊','avatar-3':'🐼','avatar-4':'🐸','avatar-5':'🦉','avatar-6':'🐱'}[imageUrl]) : letters}
     </span>
   );
 }

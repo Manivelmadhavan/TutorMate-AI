@@ -8,13 +8,13 @@ async function leaderboardPage(prisma, standardId, page, pageSize) {
     const offset = (currentPage - 1) * pageSize;
     const rows = await tx.$queryRaw`
       WITH score AS (
-        SELECT s.id, COALESCE(SUM(pe.points) FILTER (WHERE pe.points > 0 AND pe.source <> 'PURCHASE'), 0)::int AS earned
+        SELECT s.id, COALESCE(SUM(pe.points) FILTER (WHERE pe.points > 0 AND pe.source <> 'PURCHASE'), 0) AS earned
         FROM students s
         LEFT JOIN point_events pe ON pe.student_id = s.id
         WHERE s.standard_id = ${standardId} AND s.status = 'ACTIVE'
         GROUP BY s.id
       ), ranked AS (
-        SELECT id, earned, RANK() OVER (ORDER BY earned DESC)::int AS rank FROM score
+        SELECT id, earned, RANK() OVER (ORDER BY earned DESC) AS rank FROM score
       )
       SELECT ranked.id, ranked.earned, ranked.rank
       FROM ranked JOIN students s ON s.id = ranked.id

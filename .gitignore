@@ -4,6 +4,12 @@ Thumbs.db
 
 # Environment variables & secrets
 .env
+.env.*
+!.env.example
+backend/private-chat-files/
+backend/uploads/
+backend/backups/
+frontend/.env.local
 *.pem
 
 # Dependencies & build outputs

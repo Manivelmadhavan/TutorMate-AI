@@ -3,15 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "main": "src/server.js",
+  "postinstall": "prisma generate",
   "scripts": {
     "dev": "nodemon src/server.js",
-    "start": "node src/server.js",
+    "start": "npx prisma migrate deploy && node src/server.js",
+    "start:server": "node src/server.js",
     "smoke": "node scripts/smoke-test.js",
     "test": "node --test test/logic.test.js test/paginate.test.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "node prisma/seed.js",
-    "points:backfill": "node scripts/points-backfill.js"
+    "points:backfill": "node scripts/points-backfill.js",
+    "seed:prod": "node prisma/seed-production.js",
+    "backup": "node scripts/backup.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
@@ -19,9 +23,12 @@
   "dependencies": {
     "@prisma/client": "^5.22.0",
     "bcrypt": "^5.1.1",
+    "cloudinary": "^2.12.0",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
+    "express-rate-limit": "^8.7.6",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
