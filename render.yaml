@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm install && npx prisma migrate deploy
+    buildCommand: npm install && npx prisma migrate deploy && npm run seed:prod
     startCommand: node src/server.js
     healthCheckPath: /api/health
     envVars:
