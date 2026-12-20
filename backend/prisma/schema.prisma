@@ -1,0 +1,529 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  TEACHER
+  STUDENT
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum StudentStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+enum SessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  LATE
+  REVIEWED
+}
+
+enum AvatarCategory {
+  HAT
+  OUTFIT
+  SHOES
+}
+
+enum PointSource {
+  ATTENDANCE
+  HOMEWORK
+  TEST
+  BONUS
+  PURCHASE
+}
+
+enum ChatMessageType {
+  TEXT
+  IMAGE
+  FILE
+}
+
+enum ChatDeletedBy {
+  SENDER
+  TEACHER
+}
+
+model User {
+  id                 String    @id @default(uuid())
+  username           String    @unique
+  email              String?   @unique
+  passwordHash       String    @map("password_hash")
+  role               Role
+  isActive           Boolean   @default(true) @map("is_active")
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  lastLoginAt        DateTime? @map("last_login_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  teacher   Teacher?
+  student   Student?
+  auditLogs AuditLog[]
+  chatMessages ChatMessage[]
+  chatHidden ChatMessageHidden[]
+  chatClears ChatClear[]
+  chatReactions ChatReaction[]
+  chatReads ChatRead[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Teacher {
+  id        String   @id @default(uuid())
+  userId    String   @unique @map("user_id")
+  fullName  String   @map("full_name")
+  phone     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("teachers")
+}
+
+model Standard {
+  id        String   @id @default(uuid())
+  grade     Int      @unique
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  students      Student[]
+  subjects      Subject[]
+  batches       Batch[]
+  classSessions ClassSession[]
+  homework      Homework[]
+  exams         Exam[]
+  pointEvents   PointEvent[]
+  chatGroup     ChatGroup?
+
+  @@map("standards")
+}
+
+model Subject {
+  id         String   @id @default(uuid())
+  name       String
+  standardId String   @map("standard_id")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  standard      Standard         @relation(fields: [standardId], references: [id])
+  studentLinks  StudentSubject[]
+  classSessions ClassSession[]
+  homework      Homework[]
+  exams         Exam[]
+
+  @@unique([standardId, name])
+  @@map("subjects")
+}
+
+model Batch {
+  id         String   @id @default(uuid())
+  name       String
+  standardId String   @map("standard_id")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  standard      Standard       @relation(fields: [standardId], references: [id])
+  enrollments   Enrollment[]
+  classSessions ClassSession[]
+
+  @@unique([name, standardId])
+  @@map("batches")
+}
+
+model Student {
+  id              String        @id @default(uuid())
+  userId          String        @unique @map("user_id")
+  admissionNumber String        @unique @map("admission_number")
+  fullName        String        @map("full_name")
+  dateOfBirth     DateTime?     @map("date_of_birth") @db.Date
+  gender          Gender?
+  standardId      String        @map("standard_id")
+  schoolName      String?       @map("school_name")
+  // Plain contact info only. Guardians have no account or login.
+  guardianName    String?       @map("guardian_name")
+  guardianPhone   String?       @map("guardian_phone")
+  address         String?
+  profileImageUrl String?       @map("profile_image_url")
+  admissionDate   DateTime      @default(now()) @map("admission_date") @db.Date
+  status          StudentStatus @default(ACTIVE)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  standard    Standard             @relation(fields: [standardId], references: [id])
+  enrollments Enrollment[]
+  subjects    StudentSubject[]
+  attendance  Attendance[]
+  targets     HomeworkTarget[]
+  submissions HomeworkSubmission[]
+  marks       Mark[]
+  pointEvents PointEvent[]
+  items       StudentItem[]
+  avatar      StudentAvatar?
+  chatMutes   ChatMute[]
+
+  @@index([fullName])
+  @@index([standardId, status])
+  @@map("students")
+}
+
+model Enrollment {
+  id         String    @id @default(uuid())
+  studentId  String    @map("student_id")
+  batchId    String    @map("batch_id")
+  enrolledAt DateTime  @default(now()) @map("enrolled_at")
+  leftAt     DateTime? @map("left_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  batch   Batch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, batchId])
+  @@index([batchId])
+  @@map("enrollments")
+}
+
+model StudentSubject {
+  id        String @id @default(uuid())
+  studentId String @map("student_id")
+  subjectId String @map("subject_id")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId])
+  @@index([subjectId])
+  @@map("student_subjects")
+}
+
+// A class on a given date. batchId null = whole standard.
+model ClassSession {
+  id         String        @id @default(uuid())
+  standardId String        @map("standard_id")
+  subjectId  String        @map("subject_id")
+  batchId    String?       @map("batch_id")
+  classDate  DateTime      @map("class_date") @db.Date
+  startTime  String        @map("start_time")
+  endTime    String        @map("end_time")
+  location   String?
+  notes      String?
+  status     SessionStatus @default(SCHEDULED)
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  standard   Standard     @relation(fields: [standardId], references: [id])
+  subject    Subject      @relation(fields: [subjectId], references: [id])
+  batch      Batch?       @relation(fields: [batchId], references: [id])
+  attendance Attendance[]
+
+  @@index([classDate])
+  @@index([standardId, classDate])
+  @@map("class_sessions")
+}
+
+model Attendance {
+  id        String           @id @default(uuid())
+  sessionId String           @map("session_id")
+  studentId String           @map("student_id")
+  status    AttendanceStatus
+  markedAt  DateTime         @default(now()) @map("marked_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  session ClassSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, studentId])
+  @@index([studentId])
+  @@map("attendance")
+}
+
+model Homework {
+  id            String   @id @default(uuid())
+  title         String
+  description   String?
+  standardId    String   @map("standard_id")
+  subjectId     String   @map("subject_id")
+  assignedDate  DateTime @default(now()) @map("assigned_date")
+  dueDate       DateTime @map("due_date")
+  attachmentUrl String?  @map("attachment_url")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  standard    Standard             @relation(fields: [standardId], references: [id])
+  subject     Subject              @relation(fields: [subjectId], references: [id])
+  targets     HomeworkTarget[]
+  submissions HomeworkSubmission[]
+
+  @@index([dueDate])
+  @@index([standardId])
+  @@map("homework")
+}
+
+model HomeworkTarget {
+  id         String @id @default(uuid())
+  homeworkId String @map("homework_id")
+  studentId  String @map("student_id")
+
+  homework Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([homeworkId, studentId])
+  @@index([studentId])
+  @@map("homework_targets")
+}
+
+model HomeworkSubmission {
+  id          String           @id @default(uuid())
+  homeworkId  String           @map("homework_id")
+  studentId   String           @map("student_id")
+  text        String?
+  fileUrl     String?          @map("file_url")
+  status      SubmissionStatus @default(SUBMITTED)
+  submittedAt DateTime         @default(now()) @map("submitted_at")
+  feedback    String?
+  reviewedAt  DateTime?        @map("reviewed_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  homework Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([homeworkId, studentId])
+  @@index([studentId])
+  @@map("homework_submissions")
+}
+
+model Exam {
+  id         String   @id @default(uuid())
+  title      String
+  standardId String   @map("standard_id")
+  subjectId  String   @map("subject_id")
+  examDate   DateTime @map("exam_date") @db.Date
+  maxMarks   Int      @map("max_marks")
+  passMarks  Int      @map("pass_marks")
+  notes      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  standard Standard @relation(fields: [standardId], references: [id])
+  subject  Subject  @relation(fields: [subjectId], references: [id])
+  marks    Mark[]
+
+  @@index([examDate])
+  @@index([standardId])
+  @@map("exams")
+}
+
+model Mark {
+  id            String   @id @default(uuid())
+  examId        String   @map("exam_id")
+  studentId     String   @map("student_id")
+  marksObtained Float    @map("marks_obtained")
+  percentage    Float
+  grade         String
+  remarks       String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  exam    Exam    @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, studentId])
+  @@index([studentId])
+  @@map("marks")
+}
+
+model AvatarItem {
+  id       String        @id @default(uuid())
+  slug     String        @unique
+  name     String
+  category AvatarCategory
+  price    Int
+  color    String
+  isActive Boolean       @default(true) @map("is_active")
+  students StudentItem[]
+  hats     StudentAvatar[] @relation("EquippedHat")
+  outfits  StudentAvatar[] @relation("EquippedOutfit")
+  shoes    StudentAvatar[] @relation("EquippedShoes")
+  @@map("avatar_items")
+}
+
+model StudentItem {
+  id          String   @id @default(uuid())
+  studentId   String   @map("student_id")
+  itemId      String   @map("item_id")
+  purchasedAt DateTime @default(now()) @map("purchased_at")
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  item AvatarItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  @@unique([studentId, itemId])
+  @@map("student_items")
+}
+
+model StudentAvatar {
+  studentId        String  @id @map("student_id")
+  nickname         String  @default("Learner")
+  equippedHatId    String? @map("equipped_hat_id")
+  equippedOutfitId String? @map("equipped_outfit_id")
+  equippedShoesId  String? @map("equipped_shoes_id")
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  equippedHat AvatarItem? @relation("EquippedHat", fields: [equippedHatId], references: [id], onDelete: SetNull)
+  equippedOutfit AvatarItem? @relation("EquippedOutfit", fields: [equippedOutfitId], references: [id], onDelete: SetNull)
+  equippedShoes AvatarItem? @relation("EquippedShoes", fields: [equippedShoesId], references: [id], onDelete: SetNull)
+  @@map("student_avatars")
+}
+
+model PointEvent {
+  id         String      @id @default(uuid())
+  studentId  String      @map("student_id")
+  standardId String      @map("standard_id")
+  source     PointSource
+  sourceId   String      @map("source_id")
+  points     Int
+  createdAt  DateTime    @default(now()) @map("created_at")
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  standard Standard @relation(fields: [standardId], references: [id], onDelete: Cascade)
+  @@unique([studentId, source, sourceId])
+  @@index([standardId, createdAt])
+  @@index([studentId])
+  @@map("point_events")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  detail    Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}
+
+// Public enquiries from the landing page contact form. The teacher reads them in Settings.
+model ContactMessage {
+  id        String    @id @default(uuid())
+  name      String
+  email     String
+  message   String
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("contact_messages")
+}
+
+model ChatGroup {
+  id                    String   @id @default(uuid())
+  standardId            String   @unique @map("standard_id")
+  name                  String
+  onlyTeacherCanSend    Boolean  @default(false) @map("only_teacher_can_send")
+  createdAt             DateTime @default(now()) @map("created_at")
+  standard              Standard @relation(fields: [standardId], references: [id], onDelete: Cascade)
+  messages              ChatMessage[]
+  clears                ChatClear[]
+  reads                 ChatRead[]
+  mutes                 ChatMute[]
+  @@map("chat_groups")
+}
+
+model ChatMessage {
+  id           String          @id @default(uuid())
+  groupId      String          @map("group_id")
+  senderUserId String          @map("sender_user_id")
+  type         ChatMessageType @default(TEXT)
+  body         String?
+  fileUrl      String?         @map("file_url")
+  fileName     String?         @map("file_name")
+  fileMime     String?         @map("file_mime")
+  fileSize     Int?            @map("file_size")
+  replyToId    String?         @map("reply_to_id")
+  editedAt     DateTime?       @map("edited_at")
+  deletedAt    DateTime?       @map("deleted_at")
+  deletedBy    ChatDeletedBy?  @map("deleted_by")
+  pinnedAt     DateTime?       @map("pinned_at")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  group        ChatGroup       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sender       User            @relation(fields: [senderUserId], references: [id], onDelete: Cascade)
+  replyTo      ChatMessage?    @relation("ChatReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      ChatMessage[]   @relation("ChatReplies")
+  hiddenBy     ChatMessageHidden[]
+  reactions    ChatReaction[]
+  @@index([groupId, createdAt(sort: Desc)])
+  @@index([groupId, pinnedAt])
+  @@map("chat_messages")
+}
+
+model ChatMessageHidden {
+  messageId String      @map("message_id")
+  userId    String      @map("user_id")
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([messageId, userId])
+  @@map("chat_message_hidden")
+}
+
+model ChatClear {
+  groupId   String    @map("group_id")
+  userId    String    @map("user_id")
+  clearedAt DateTime  @default(now()) @map("cleared_at")
+  group     ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([groupId, userId])
+  @@map("chat_clears")
+}
+
+model ChatReaction {
+  messageId String      @map("message_id")
+  userId    String      @map("user_id")
+  emoji     String
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([messageId, userId, emoji])
+  @@map("chat_reactions")
+}
+
+model ChatRead {
+  groupId    String    @map("group_id")
+  userId     String    @map("user_id")
+  lastReadAt DateTime  @default(now()) @map("last_read_at")
+  group      ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([groupId, userId])
+  @@map("chat_reads")
+}
+
+model ChatMute {
+  groupId    String    @map("group_id")
+  studentId  String    @map("student_id")
+  mutedUntil DateTime? @map("muted_until")
+  group      ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student    Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  @@id([groupId, studentId])
+  @@map("chat_mutes")
+}

@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 248 250 252;
+  --surface: 255 255 255;
+  --surface2: 241 245 249;
+  --ink: 15 23 42;
+  --muted: 100 116 139;
+  --line: 226 232 240;
+  --brand: 79 70 229;
+  --brand-soft: 238 242 255;
+  --brand-ink: 67 56 202;
+  --on-brand: 255 255 255;
+  --accent: 250 204 21;
+  --accent-soft: 254 249 195;
+  --ok: 21 128 61;
+  --ok-soft: 220 252 231;
+  --warn: 180 83 9;
+  --warn-soft: 254 243 199;
+  --bad: 185 28 28;
+  --bad-soft: 254 226 226;
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg: 11 15 26;
+  --surface: 20 26 40;
+  --surface2: 30 38 56;
+  --ink: 241 245 249;
+  --muted: 148 163 184;
+  --line: 42 52 74;
+  --brand: 129 140 248;
+  --brand-soft: 32 36 78;
+  --brand-ink: 165 180 252;
+  --on-brand: 15 23 42;
+  --accent: 250 204 21;
+  --accent-soft: 66 56 12;
+  --ok: 74 222 128;
+  --ok-soft: 20 54 36;
+  --warn: 251 191 36;
+  --warn-soft: 66 48 10;
+  --bad: 248 113 113;
+  --bad-soft: 70 24 24;
+  color-scheme: dark;
+}
+
+html { scroll-behavior: smooth; }
+body { @apply bg-bg font-sans text-ink antialiased; }
+
+/* Visible keyboard focus everywhere. */
+:focus-visible { @apply outline-none ring-2 ring-brand ring-offset-2 ring-offset-bg; }
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-surface shadow-card; }
+  .label { @apply mb-1.5 block text-sm font-semibold text-ink; }
+  .field {
+    @apply min-h-[44px] w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted
+      transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30;
+  }
+  .field-error { @apply border-bad; }
+  .chalk { background-image: radial-gradient(rgb(var(--ink) / 0.045) 1px, transparent 1px); background-size: 18px 18px; }
+  .paper {
+    background-image: repeating-linear-gradient(transparent, transparent 27px, rgb(var(--brand) / 0.10) 28px);
+  }
+  .hero-bg {
+    background: linear-gradient(120deg, rgb(var(--brand-soft)), rgb(var(--bg)), rgb(var(--accent-soft)), rgb(var(--brand-soft)));
+    background-size: 300% 300%;
+  }
+}
+
+/* Reduced motion: stop the CSS animations too (framer-motion is handled by MotionConfig). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}
+
+.skeleton { position: relative; overflow: hidden; @apply rounded-lg bg-surface2; }
+.skeleton::after {
+  content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(var(--ink) / 0.06), transparent);
+  animation: shimmer 1.4s infinite;
+}

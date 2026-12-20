@@ -1,0 +1,16 @@
+# Operating System files
+.DS_Store
+Thumbs.db
+
+# Environment variables & secrets
+.env
+*.pem
+
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+
+# Logs (except critical logs)
+*.log
+!critical.log
